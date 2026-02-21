@@ -2,15 +2,49 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { FaPlus } from 'react-icons/fa';
 import { FaEdit, FaTrash } from "react-icons/fa"
-import { DndContext, useDroppable, closestCenter } from "@dnd-kit/core";
 import DraggableCard from './DraggableCard';
 
 function Home({ notes, setNotes }) {
-    const { setNodeRef: setTodoRef } = useDroppable({ id: "todo" });
-    const { setNodeRef: setInprogressRef } = useDroppable({ id: "inprogress" });
-    const { setNodeRef: setCompletedRef } = useDroppable({ id: "completed" });
     const navigate = useNavigate();
     const [selectedNote, setSelectedNote] = useState(null);
+    const [draggedNote, setDraggedNote] = useState(null);
+    const [dragOverStatus, setDragOverStatus] = useState(null);
+
+    const handleDragStart = (note, e) => {
+        setDraggedNote(note);
+        e.dataTransfer.effectAllowed = 'move';
+    };
+
+    const handleDragOver = (e, status) => {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+        setDragOverStatus(status);
+    };
+
+    const handleDragLeave = () => {
+        setDragOverStatus(null);
+    };
+
+    const handleDrop = (e, newStatus) => {
+        e.preventDefault();
+        setDragOverStatus(null);
+        
+        if (draggedNote) {
+            const updatedNotes = notes.map(note => 
+                note.id === draggedNote.id 
+                    ? { ...note, status: newStatus }
+                    : note
+            );
+            setNotes(updatedNotes);
+            localStorage.setItem("notes", JSON.stringify(updatedNotes));
+            setDraggedNote(null);
+        }
+    };
+
+    const handleDragEnd = () => {
+        setDraggedNote(null);
+        setDragOverStatus(null);
+    };
 
     const deleteNote = (id) => {
       const updatedNotes = notes.filter(note => note.id !== id);
@@ -31,21 +65,6 @@ function Home({ notes, setNotes }) {
       setSelectedNote(null);
     };
 
-    const handleDragEnd = (event) => {
-       const { active, over } = event; 
-       console.log('Drag end event:', event);
-       if (!over) return; 
-       
-       const updatedNotes = notes.map(note => { 
-        if (String(note.id) === String(active.id)) {
-           return { ...note, status: over.id }; 
-        }
-        return note; 
-       }); 
-       setNotes(updatedNotes);
-       localStorage.setItem("notes", JSON.stringify(updatedNotes));
-    };
-
     const openModal = (note) => {
       setSelectedNote(note);
     };
@@ -59,97 +78,127 @@ function Home({ notes, setNotes }) {
         ><FaPlus />Create</button>
       </div>
 
-      <DndContext collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-        <div className='flex flex-col md:flex-row justify-around gap-4 mt-10'>
-          {/* To Do  */}
-          <div ref={setTodoRef} className='w-full md:w-1/3 bg-orange-100 p-4 rounded min-h-[400px]'>
-            <h2 className='text-3xl font-semibold mb-6 text-center text-pink-900'>To Do</h2>
-            {notes.filter(note => note.status === "todo").map(note => (
-              <div key={note.id} className="mb-3 ">
-                <DraggableCard note={note}>
-                  <div
-                    className="bg-white p-4 rounded shadow cursor-pointer "
-                    onClick={() => openModal(note)}  
-                  >
-                    <div className="max-w-[75%] text-red-700">
-                      <h3 className="font-bold text-lg">{note.title}</h3>
-                      <p className="text-gray-600 break-words">{note.description}</p>
-                      {note.priority && <span className="text-xs bg-red-200 px-2 py-1 rounded">{note.priority}</span>}
-                    </div>
-                  </div>
-                </DraggableCard>
-               
-                <div className="flex gap-4 text-lg justify-end mt-2">
-                  <button className="text-blue-500 cursor-pointer" onClick={() => openModal(note)}>
-                    <FaEdit />
-                  </button>
-                  <button className="text-gray-500 cursor-pointer" onClick={() => deleteNote(note.id)}>
-                    <FaTrash />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          {/* In Progress Column */}
-          <div ref={setInprogressRef} className='w-full md:w-1/3 bg-orange-100 p-4 rounded min-h-[400px]'>
-            <h2 className='text-3xl font-semibold mb-6 text-center text-pink-900'>In Progress</h2>
-            {notes.filter(note => note.status === "inprogress").map(note => (
+      <div className='flex flex-col md:flex-row justify-around gap-4 mt-10'>
+        {/* To Do  */}
+        <div 
+          className={`w-full md:w-1/3 p-4 rounded min-h-[400px] transition-colors duration-200 ${dragOverStatus === "todo" ? 'bg-orange-200 border-2 border-orange-400' : 'bg-orange-100'}`}
+          onDragOver={(e) => handleDragOver(e, "todo")}
+          onDragLeave={handleDragLeave}
+          onDrop={(e) => handleDrop(e, "todo")}
+          style={{ minHeight: '400px', position: 'relative' }}
+        >
+          <h2 className='text-3xl font-semibold mb-6 text-center text-pink-900'>To Do</h2>
+          {notes.filter(note => note.status === "todo").length === 0 ? (
+            <p className='text-lg text-gray-600 text-center mt-10'>No tasks to display</p>
+          ) : (
+            notes.filter(note => note.status === "todo").map(note => (
               <div key={note.id} className="mb-3">
-                <DraggableCard note={note}>
-                  <div
-                    className="bg-white p-4 rounded shadow cursor-pointer"
-                    onClick={() => openModal(note)}
-                  >
-                    <div className="max-w-[75%] text-red-700">
-                      <h3 className="font-bold text-lg">{note.title}</h3>
-                      <p className="text-gray-600 break-words">{note.description}</p>
-                      {note.priority && <span className="text-xs bg-red-200 px-2 py-1 rounded">{note.priority}</span>}
-                    </div>
+                <div
+                  draggable
+                  onDragStart={(e) => handleDragStart(note, e)}
+                  onDragEnd={handleDragEnd}
+                  className="bg-white p-4 rounded shadow cursor-move hover:shadow-md transition-shadow"
+                  onClick={() => openModal(note)}  
+                >
+                  <div className="max-w-[75%] text-red-700">
+                    <h3 className="font-bold text-lg">{note.title}</h3>
+                    <p className="text-gray-600 break-words">{note.description}</p>
+                    {note.priority && <span className="text-xs bg-red-200 px-2 py-1 rounded">{note.priority}</span>}
                   </div>
-                </DraggableCard>
+                </div>
                 <div className="flex gap-4 text-lg justify-end mt-2">
-                  <button className="text-blue-500 cursor-pointer" onClick={() => openModal(note)}>
+                  <button className="text-blue-500 cursor-pointer hover:text-blue-700" onClick={() => openModal(note)}>
                     <FaEdit />
                   </button>
-                  <button className="text-gray-500 cursor-pointer" onClick={() => deleteNote(note.id)}>
+                  <button className="text-gray-500 cursor-pointer hover:text-red-500" onClick={() => deleteNote(note.id)}>
                     <FaTrash />
                   </button>
                 </div>
               </div>
-            ))}
-          </div>
-
-          {/* Completed Column */}
-          <div ref={setCompletedRef} className='w-full md:w-1/3 bg-orange-100 p-4 rounded min-h-[400px]'>
-            <h2 className='text-3xl font-semibold mb-6 text-center text-pink-900'>Completed</h2>
-            {notes.filter(note => note.status === "completed").map(note => (
-              <div key={note.id} className="mb-3">
-                <DraggableCard note={note}>
-                  <div
-                    className="bg-white p-4 rounded shadow cursor-pointer"
-                    onClick={() => openModal(note)}
-                  >
-                    <div className="max-w-[75%] text-red-700">
-                      <h3 className="font-bold text-lg">{note.title}</h3>
-                      <p className="text-gray-600 break-words">{note.description}</p>
-                      {note.priority && <span className="text-xs bg-red-200 px-2 py-1 rounded">{note.priority}</span>}
-                    </div>
-                  </div>
-                </DraggableCard>
-                <div className="flex gap-4 text-lg justify-end mt-2">
-                  <button className="text-blue-500 cursor-pointer" onClick={() => openModal(note)}>
-                    <FaEdit />
-                  </button>
-                  <button className="text-gray-500 cursor-pointer" onClick={() => deleteNote(note.id)}>
-                    <FaTrash />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
+            ))
+          )}
         </div>
-      </DndContext>
+
+        {/* In Progress Column */}
+        <div 
+          className={`w-full md:w-1/3 p-4 rounded min-h-[400px] transition-colors duration-200 ${dragOverStatus === "inprogress" ? 'bg-orange-200 border-2 border-orange-400' : 'bg-orange-100'}`}
+          onDragOver={(e) => handleDragOver(e, "inprogress")}
+          onDragLeave={handleDragLeave}
+          onDrop={(e) => handleDrop(e, "inprogress")}
+          style={{ minHeight: '400px', position: 'relative' }}
+        >
+          <h2 className='text-3xl font-semibold mb-6 text-center text-pink-900'>In Progress</h2>
+          {notes.filter(note => note.status === "inprogress").length === 0 ? (
+            <p className='text-lg text-gray-600 text-center mt-10'>No tasks to display</p>
+          ) : (
+            notes.filter(note => note.status === "inprogress").map(note => (
+              <div key={note.id} className="mb-3">
+                <div
+                  draggable
+                  onDragStart={(e) => handleDragStart(note, e)}
+                  onDragEnd={handleDragEnd}
+                  className="bg-white p-4 rounded shadow cursor-move hover:shadow-md transition-shadow"
+                  onClick={() => openModal(note)}
+                >
+                  <div className="max-w-[75%] text-red-700">
+                    <h3 className="font-bold text-lg">{note.title}</h3>
+                    <p className="text-gray-600 break-words">{note.description}</p>
+                    {note.priority && <span className="text-xs bg-red-200 px-2 py-1 rounded">{note.priority}</span>}
+                  </div>
+                </div>
+                <div className="flex gap-4 text-lg justify-end mt-2">
+                  <button className="text-blue-500 cursor-pointer hover:text-blue-700" onClick={() => openModal(note)}>
+                    <FaEdit />
+                  </button>
+                  <button className="text-gray-500 cursor-pointer hover:text-red-500" onClick={() => deleteNote(note.id)}>
+                    <FaTrash />
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
+        {/* Completed Column */}
+        <div 
+          className={`w-full md:w-1/3 p-4 rounded min-h-[400px] transition-colors duration-200 ${dragOverStatus === "completed" ? 'bg-orange-200 border-2 border-orange-400' : 'bg-orange-100'}`}
+          onDragOver={(e) => handleDragOver(e, "completed")}
+          onDragLeave={handleDragLeave}
+          onDrop={(e) => handleDrop(e, "completed")}
+          style={{ minHeight: '400px', position: 'relative' }}
+        >
+          <h2 className='text-3xl font-semibold mb-6 text-center text-pink-900'>Completed</h2>
+          {notes.filter(note => note.status === "completed").length === 0 ? (
+            <p className='text-lg text-gray-600 text-center mt-10'>No tasks to display</p>
+          ) : (
+            notes.filter(note => note.status === "completed").map(note => (
+              <div key={note.id} className="mb-3">
+                <div
+                  draggable
+                  onDragStart={(e) => handleDragStart(note, e)}
+                  onDragEnd={handleDragEnd}
+                  className="bg-white p-4 rounded shadow cursor-move hover:shadow-md transition-shadow"
+                  onClick={() => openModal(note)}
+                >
+                  <div className="max-w-[75%] text-red-700">
+                    <h3 className="font-bold text-lg">{note.title}</h3>
+                    <p className="text-gray-600 break-words">{note.description}</p>
+                    {note.priority && <span className="text-xs bg-red-200 px-2 py-1 rounded">{note.priority}</span>}
+                  </div>
+                </div>
+                <div className="flex gap-4 text-lg justify-end mt-2">
+                  <button className="text-blue-500 cursor-pointer hover:text-blue-700" onClick={() => openModal(note)}>
+                    <FaEdit />
+                  </button>
+                  <button className="text-gray-500 cursor-pointer hover:text-red-500" onClick={() => deleteNote(note.id)}>
+                    <FaTrash />
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      </div>
 
       {selectedNote && (
         <div className='fixed inset-0 bg-blue-100 bg-opacity-50 flex justify-center items-center'>
